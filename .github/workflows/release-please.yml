@@ -1,0 +1,122 @@
+# release-please keeps a "release PR" open that bumps version.txt and
+# CHANGELOG.md from Conventional Commit messages (feat:, fix:, ...). Merging
+# that PR tags the release; the build-release job then builds the firmware at
+# that tag and attaches <firmware>-vX.Y.Z.bin (+ .elf, SHA256SUMS.txt).
+#
+# To (re)build an existing release by hand, e.g. to backfill a release that
+# has no .bin: Actions -> Release -> Run workflow -> tag: v0.1.0
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and attach firmware to (e.g. v0.1.0). Leave empty to just run release-please."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  # Optional override for release artifact names (<FIRMWARE_NAME>-<TAG>.bin).
+  # Leave empty to automatically use TARGET from the Makefile.
+  FIRMWARE_NAME: ""
+  # Alchemy Lab board revision passed to `make BOARD=...`.
+  BOARD: "v2"
+  # ARM GCC toolchain release (carlosperate/arm-none-eabi-gcc-action).
+  ARM_GCC_RELEASE: "13.2.Rel1"
+
+jobs:
+  release-please:
+    if: ${{ github.event_name == 'push' || !inputs.tag }}
+    runs-on: ubuntu-24.04
+    outputs:
+      # `releases_created` is always set by release-please-action v4; the
+      # root-component `release_created` is not reliable, so don't gate on it.
+      releases_created: ${{ steps.rp.outputs.releases_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build-release:
+    needs: release-please
+    if: >-
+      ${{ always() && (
+        (github.event_name == 'workflow_dispatch' && inputs.tag) ||
+        needs.release-please.outputs.releases_created == 'true'
+      ) }}
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Resolve release tag
+        env:
+          TAG_IN: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
+        run: |
+          TAG="$TAG_IN"
+          if [ -z "$TAG" ]; then
+            # Fallback: the release release-please just created is the newest.
+            TAG=$(gh release list --limit 1 --json tagName --jq '.[0].tagName')
+          fi
+          if [ -z "$TAG" ]; then
+            echo "::error::Could not determine the release tag"; exit 1
+          fi
+          gh release view "$TAG" > /dev/null   # fail early if no such release
+          echo "Building firmware for $TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+
+      - name: Resolve build variables
+        run: |
+          TARGET=$(make -s print-TARGET)
+          LIBDAISY_DIR=$(make -s print-LIBDAISY_DIR)
+          LIBDAISY_SHA=$(git -C "$LIBDAISY_DIR" rev-parse HEAD)
+          ARTIFACT_NAME="${FIRMWARE_NAME:-$TARGET}"
+          {
+            echo "TARGET=${TARGET}"
+            echo "ARTIFACT_NAME=${ARTIFACT_NAME}"
+            echo "LIBDAISY_DIR=${LIBDAISY_DIR}"
+            echo "LIBDAISY_SHA=${LIBDAISY_SHA}"
+          } >> "$GITHUB_ENV"
+
+      - name: Install ARM toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: ${{ env.ARM_GCC_RELEASE }}
+
+      - name: Cache libDaisy static library
+        id: cache-libdaisy
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LIBDAISY_DIR }}/build/libdaisy.a
+          key: libdaisy-${{ env.ARM_GCC_RELEASE }}-${{ env.LIBDAISY_SHA }}
+
+      - name: Build libDaisy
+        if: steps.cache-libdaisy.outputs.cache-hit != 'true'
+        run: make libdaisy -j"$(nproc)"
+
+      - name: Build firmware
+        run: make BOARD="${BOARD}" -j"$(nproc)"
+
+      - name: Attach firmware to the release
+        run: |
+          mkdir -p dist
+          cp "build/${TARGET}.bin" "dist/${ARTIFACT_NAME}-${TAG}.bin"
+          cp "build/${TARGET}.elf" "dist/${ARTIFACT_NAME}-${TAG}.elf"
+          (cd dist && sha256sum "${ARTIFACT_NAME}-"* > SHA256SUMS.txt)
+          gh release upload "$TAG" dist/* --clobber
+          echo "### Attached to ${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          ls -1 dist >> "$GITHUB_STEP_SUMMARY"

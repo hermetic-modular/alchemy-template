@@ -109,6 +109,33 @@ The pinned libDaisy commit matches the one the Alchemy SDK itself vendors
 and tests against; if you bump one, consider bumping the other to match.
 
 
+## Releases
+
+Releases are automated via [release-please](.github/workflows/release-please.yml)
+using [Conventional Commits](https://www.conventionalcommits.org/) on `main`:
+
+1. **Enable PR creation for GitHub Actions** once in your repository settings:
+   **Settings → Actions → General → Workflow permissions → Allow GitHub
+   Actions to create and approve pull requests**.
+2. **Commit with prefixes** such as `feat:` (bumps minor pre-1.0), `fix:`, or
+   `refactor:` (bumps patch).
+3. **Merge the release PR:** `release-please` maintains an open PR that updates
+   `version.txt`, `.release-please-manifest.json`, and `CHANGELOG.md`. Merging
+   that PR creates the `vX.Y.Z` git tag and GitHub Release.
+4. **Automatic firmware artifacts:** On release creation, the `build-release`
+   job checks out the tag (with submodules), reads `TARGET` from the
+   [`Makefile`](Makefile), builds the firmware for `BOARD=v2`, and attaches
+   `<target>-vX.Y.Z.bin`, `<target>-vX.Y.Z.elf`, and `SHA256SUMS.txt` to the
+   release. Each binary stamps `version.txt` (`FW_VERSION`) and the short commit
+   hash (`FW_GIT_HASH`) into HostLink.
+5. **Customizing the workflow:** The top-level `env:` block in
+   [`.github/workflows/release-please.yml`](.github/workflows/release-please.yml)
+   exposes `FIRMWARE_NAME` (optional override for `TARGET`), `BOARD` (default
+   `v2`), and `ARM_GCC_RELEASE`.
+6. **Manual backfill / rebuild:** To attach or rebuild artifacts for an existing
+   release tag, run **Actions → Release → Run workflow** and enter the tag
+   (e.g., `v0.1.0`).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).  libDaisy is independently MIT-licensed by
