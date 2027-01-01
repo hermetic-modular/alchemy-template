@@ -40,6 +40,13 @@ ifeq ($(BOARD),v2)
 C_DEFS += -DALCHEMY_BOARD_V2
 endif
 
+# ── Version stamp (HostLink HELLO + descriptor) ─────────────────────────────
+# version.txt is maintained by release-please; the short git hash marks
+# exactly which commit a binary came from (+ "-dirty" for local changes).
+FW_VERSION  := $(shell cat version.txt 2>/dev/null || echo 0.0.0)
+FW_GIT_HASH := $(shell git describe --always --dirty --abbrev=7 --exclude '*' 2>/dev/null || echo dev)
+C_DEFS += -DFW_VERSION='"$(FW_VERSION)"' -DFW_GIT_HASH='"$(FW_GIT_HASH)"'
+
 # ── Daisy bootloader build (BOOT_SRAM) ──────────────────────────────────────
 APP_TYPE = BOOT_SRAM
 LDSCRIPT = $(ALCHEMY_DIR)/cmake/linkers/alchemy_stm32h750ib_sram.lds
@@ -59,6 +66,10 @@ endif
 .PHONY: libdaisy
 libdaisy:
 	$(MAKE) -C $(LIBDAISY_DIR)
+
+# Helper for CI / scripts to query evaluated Makefile variables (e.g. `make -s print-TARGET`).
+print-%:
+	@printf '%s\n' '$($*)'
 
 # ── Flash without touching the module ───────────────────────────────────────
 # HostLink reboots the running module into the system bootloader over the

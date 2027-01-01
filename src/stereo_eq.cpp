@@ -152,9 +152,15 @@ static CvMatrix                          cv_matrix(kNumCvInputs);
 /* HostLink: module identity once; transport, buffers, and reboot handling
  * are SDK defaults.  This is what the /program web editor talks to — and
  * what lets `make program-live` reboot the module for flashing. */
+#ifndef FW_VERSION
+#define FW_VERSION "0.1.0"
+#endif
+#ifndef FW_GIT_HASH
+#define FW_GIT_HASH "dev"
+#endif
 static hostlink::Host                    host    (presets, "stereo_eq",
-                                                  "Stereo EQ", "0.1.0",
-                                                  "template");
+                                                  "Stereo EQ", FW_VERSION,
+                                                  FW_GIT_HASH);
 
 /* summed CV+knob values → DSP each frame */
 static constexpr float kMidQ      = 1.2f;
