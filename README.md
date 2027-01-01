@@ -7,7 +7,7 @@ This is the [Alchemy SDK](https://github.com/hermetic-modular/alchemy-sdk)'s
 `stereo_eq` example — a dual mono three-band EQ that opts into the full
 framework stack (pagination, pot catch, param lock, CV routing, presets,
 settings, LED animations) — packaged as a standalone project that vendors
-the Alchemy SDK and libDaisy as git submodules and builds with the standard
+the Alchemy SDK (with vendored libDaisy) as a git submodule and builds with the standard
 Daisy `make` workflow.  Clone it, build it, flash it, then gut `src/` and
 make it yours.
 
@@ -21,8 +21,7 @@ make it yours.
 │   ├── stereo_eq_manual.cpp firmware-authored interactive manual
 │   └── stereo_eq_palette.h  LED color palettes
 └── lib/
-    ├── alchemy-sdk/     Alchemy framework + board support   (submodule)
-    └── libDaisy/        Electrosmith Daisy library           (submodule)
+    └── alchemy-sdk/     Alchemy framework, board support & vendored libDaisy (submodule)
 ```
 
 ## Requirements
@@ -98,15 +97,16 @@ web editor.)
    show other usage styles (the `kick` example is a minimal-opt-in
    contrast to this template).
 
-### Updating the vendored libraries
+### Updating the Alchemy SDK
 
 ```sh
 git -C lib/alchemy-sdk pull origin main
+git submodule update --init --recursive
 git add lib/alchemy-sdk && git commit -m "Bump alchemy-sdk"
 ```
 
-The pinned libDaisy commit matches the one the Alchemy SDK itself vendors
-and tests against; if you bump one, consider bumping the other to match.
+`libDaisy` is vendored inside `lib/alchemy-sdk/vendor/libDaisy`, so updating the
+SDK keeps both in sync automatically.
 
 
 ## License

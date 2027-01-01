@@ -2,7 +2,7 @@
 # alchemy-template — Daisy-bootloader firmware for Hermetic Modular Alchemy Lab
 #
 # Standard Daisy workflow (libDaisy core Makefile underneath):
-#   make libdaisy       — build lib/libDaisy once after cloning
+#   make libdaisy       — build vendored libDaisy once after cloning
 #   make                — build firmware (BOARD=v2 by default)
 #   make program-dfu    — flash over USB (module in DFU mode first; see README)
 #   make program-live   — reboot the running module over USB and flash it
@@ -18,7 +18,7 @@ $(error BOARD must be 'v1' or 'v2' (got '$(BOARD)'))
 endif
 
 ALCHEMY_DIR  = lib/alchemy-sdk
-LIBDAISY_DIR = lib/libDaisy
+LIBDAISY_DIR = $(ALCHEMY_DIR)/vendor/libDaisy
 
 # ── App sources — yours to edit ─────────────────────────────────────────────
 CPP_SOURCES = \
